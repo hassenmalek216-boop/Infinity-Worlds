@@ -35,6 +35,32 @@ void AInfinityTerrainChunk::InitializeChunk(
     GenerateChunk();
 }
 
+FLinearColor AInfinityTerrainChunk::GetBiomeColor(float Height, float Moisture) const
+{
+    // These are prototype terrain tints, not full biome simulation yet.
+    if (Height < -HeightScale * 0.18f)
+    {
+        return FLinearColor(0.12f, 0.28f, 0.42f, 1.0f); // Low basin / water-like tint
+    }
+
+    if (Height > HeightScale * 0.58f)
+    {
+        return FLinearColor(0.88f, 0.89f, 0.86f, 1.0f); // Snowy peaks
+    }
+
+    if (Moisture < -0.22f)
+    {
+        return FLinearColor(0.72f, 0.58f, 0.32f, 1.0f); // Dry / desert
+    }
+
+    if (Moisture > 0.25f)
+    {
+        return FLinearColor(0.12f, 0.38f, 0.16f, 1.0f); // Humid / forest
+    }
+
+    return FLinearColor(0.42f, 0.52f, 0.24f, 1.0f); // Temperate plains
+}
+
 void AInfinityTerrainChunk::GenerateChunk()
 {
     if (!TerrainMesh)
@@ -62,35 +88,30 @@ void AInfinityTerrainChunk::GenerateChunk()
     {
         for (int32 X = 0; X < Side; ++X)
         {
-            // Use global grid coordinates so adjacent chunks sample the same
-            // noise values along their shared edge.
+            // Global coordinates keep terrain and biome borders continuous
+            // when two neighboring chunks sample their shared edge.
             const int32 GlobalX = ChunkCoordinate.X * (Side - 1) + X;
             const int32 GlobalY = ChunkCoordinate.Y * (Side - 1) + Y;
 
-            const float NoiseX = (static_cast<float>(GlobalX) + SeedOffsetX) * NoiseScale;
-            const float NoiseY = (static_cast<float>(GlobalY) + SeedOffsetY) * NoiseScale;
+            const float WorldGridX = static_cast<float>(GlobalX) + SeedOffsetX;
+            const float WorldGridY = static_cast<float>(GlobalY) + SeedOffsetY;
+            const float NoiseX = WorldGridX * NoiseScale;
+            const float NoiseY = WorldGridY * NoiseScale;
 
             const float BroadShape = FMath::PerlinNoise2D(FVector2D(NoiseX, NoiseY));
             const float Detail = FMath::PerlinNoise2D(FVector2D(NoiseX * 2.7f, NoiseY * 2.7f)) * 0.25f;
             const float Height = (BroadShape + Detail) * HeightScale;
+
+            const float Moisture = FMath::PerlinNoise2D(
+                FVector2D(WorldGridX * BiomeScale + 913.7f, WorldGridY * BiomeScale - 527.3f)
+            );
 
             Vertices.Add(FVector(X * VertexSpacing, Y * VertexSpacing, Height));
             UVs.Add(FVector2D(
                 static_cast<float>(X) / static_cast<float>(Side - 1),
                 static_cast<float>(Y) / static_cast<float>(Side - 1)
             ));
-
-            const float H = FMath::GetMappedRangeValueClamped(
-                FVector2D(-HeightScale, HeightScale),
-                FVector2D(0.0f, 1.0f),
-                Height
-            );
-            Colors.Add(FLinearColor(
-                0.15f + H * 0.45f,
-                0.28f + H * 0.42f,
-                0.12f + H * 0.35f,
-                1.0f
-            ));
+            Colors.Add(GetBiomeColor(Height, Moisture));
         }
     }
 
@@ -112,6 +133,7 @@ void AInfinityTerrainChunk::GenerateChunk()
         }
     }
 
+    TerrainMesh->ClearAllMeshSections();
     TerrainMesh->CreateMeshSection_LinearColor(
         0,
         Vertices,
