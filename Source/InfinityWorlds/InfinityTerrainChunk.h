@@ -33,7 +33,9 @@ private:
     float VertexSpacing = 100.0f;
     float HeightScale = 800.0f;
     float NoiseScale = 0.004f;
+    float BiomeScale = 0.0015f;
     int32 RandomSeed = 42;
 
+    FLinearColor GetBiomeColor(float Height, float Moisture) const;
     void GenerateChunk();
 };
